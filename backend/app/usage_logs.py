@@ -4,7 +4,7 @@ import hashlib
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from app.upstream import _log_field, _log_quota_units
+from app.upstream import _log_field, _log_quota_units, log_wallet_units
 
 MSK = ZoneInfo("Europe/Moscow")
 
@@ -115,7 +115,8 @@ def parse_usage_log(item: dict) -> dict | None:
         completion_tokens = int(_log_field(item, "completion_tokens") or 0)
     except (TypeError, ValueError):
         completion_tokens = 0
-    units = _log_quota_units(item)
+    # Реальное списание с кошелька, а не цена по прайсу модели (поле quota).
+    units = log_wallet_units(item)
     if units <= 0 and not model_name:
         return None
     request_id = str(_log_field(item, "request_id", "RequestId") or "").strip()

@@ -1214,20 +1214,31 @@ def _patch_usage_row(
     prompt_tokens: int,
     completion_tokens: int,
     created_at: datetime,
+    rate: Decimal | None = None,
 ) -> int:
     """Обновляет строку расхода. Возвращает итоговые quota_units (API-единицы).
 
-    Уже посчитанную стоимость не переписываем: её пересчёт по текущему курсу
-    задним числом разошёлся бы с уже списанным балансом.
+    Курс уже посчитанной строки не меняем: пересчёт по текущему курсу задним числом
+    разошёлся бы с уже списанным балансом. Но если поставщик уточнил само списание
+    (закрыл pending, частичный возврат), пересчитываем сумму по курсу этой же строки.
+    Строки старого кошелька 1:1 (quota_units = real_units) не трогаем.
     """
     prev = conn.execute(
-        "SELECT quota_units FROM usage WHERE id = %s",
+        "SELECT quota_units, real_units FROM usage WHERE id = %s",
         (row_id,),
     ).fetchone()
     prev_units = int(prev["quota_units"] or 0) if prev else 0
+    prev_real = int(prev["real_units"] or 0) if prev else 0
     if prev_units > 0:
-        units = 0
-        real_units = 0
+        if real_units > 0 and prev_real > 0 and prev_units != prev_real and real_units != prev_real:
+            row_rate = Decimal(prev_units) / Decimal(prev_real)
+            # Отношение округлённых единиц чуть плавает — берём курс ключа, если это он.
+            if rate is not None and rate > 0 and abs(row_rate - rate) <= rate / 100:
+                row_rate = rate
+            units = real_units_to_api_units(real_units, row_rate)
+        else:
+            units = 0
+            real_units = 0
     conn.execute(
         """
         UPDATE usage
@@ -1317,6 +1328,7 @@ def _save_usage_page(
                     prompt_tokens=prompt_tokens,
                     completion_tokens=completion_tokens,
                     created_at=created_at,
+                    rate=rate,
                 )
                 refreshed_rows += 1
                 if request_id:
@@ -1387,6 +1399,7 @@ def _save_usage_page(
                     prompt_tokens=prompt_tokens,
                     completion_tokens=completion_tokens,
                     created_at=created_at,
+                    rate=rate,
                 )
                 refreshed_rows += 1
                 if request_id:

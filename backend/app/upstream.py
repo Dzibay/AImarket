@@ -478,6 +478,59 @@ def _log_quota_units(item: dict) -> int:
     return 0
 
 
+def _log_other(item: dict) -> dict:
+    raw = item.get("other")
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            data = json.loads(raw)
+        except (TypeError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+    return {}
+
+
+def _int_or_none(value: object) -> int | None:
+    if value in (None, ""):
+        return None
+    try:
+        return abs(int(float(value)))
+    except (TypeError, ValueError):
+        return None
+
+
+def log_wallet_units(item: dict) -> int:
+    """Сколько единиц реально списано с кошелька router.cheap за запрос.
+
+    Поле quota — цена по прайсу модели («Claude $»), а с USD-кошелька списывается
+    quota × курс типа модели (claude_max 25/112, gpt 1/50, …): other.wallet_quota_deducted.
+    Ключи с limit_by_wallet_charge уменьшаются именно на эту сумму. Пока списание
+    не закрыто (pending), сумма может быть 0 — строка уточнится при следующей синхронизации.
+    Записи без данных кошелька (старый кошелёк 1:1) — по quota.
+    """
+    other = _log_other(item)
+    deducted = _int_or_none(other.get("wallet_quota_deducted"))
+    if deducted is not None:
+        return deducted
+    usage = other.get("wallet_usage")
+    if isinstance(usage, list) and usage:
+        total = 0
+        found = False
+        for part in usage:
+            if not isinstance(part, dict):
+                continue
+            net = _int_or_none(part.get("net_quota"))
+            if net is None:
+                net = _int_or_none(part.get("settled_quota"))
+            if net is not None:
+                total += net
+                found = True
+        if found:
+            return total
+    return _log_quota_units(item)
+
+
 def _log_created_sort_key(value: object) -> int:
     if value in (None, ""):
         return 0
