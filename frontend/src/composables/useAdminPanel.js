@@ -1,4 +1,5 @@
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { useAdminProxy } from './useAdminProxy'
 
 const TOKEN_KEY = 'aimarket-admin'
 
@@ -408,6 +409,8 @@ export function useAdminPanel() {
   const financeOperations = computed(() => financeSummary.value?.operations || [])
   const financeProviders = computed(() => financeSummary.value?.providers || [])
 
+  const proxy = useAdminProxy(api, copyText)
+
   const tabs = computed(() => [
     { id: 'analytics', label: 'Аналитика' },
     { id: 'settings', label: 'Настройки' },
@@ -437,6 +440,7 @@ export function useAdminPanel() {
       label: supportWaiting.value > 0 ? `Поддержка (${supportWaiting.value})` : 'Поддержка',
     },
     { id: 'referrals', label: 'Рефералы' },
+    { id: 'proxy', label: proxy.state?.enabled ? 'Прокси ●' : 'Прокси' },
   ])
 
   const periodOptions = [
@@ -1272,6 +1276,8 @@ export function useAdminPanel() {
     if (tab === 'finance') loadFinance()
     if (tab === 'emails') loadEmails()
     if (tab === 'balances') loadBalances()
+    if (tab === 'proxy') proxy.load()
+    else proxy.stop()
     if (tab !== 'users') closeUserDetail()
   }
 
@@ -2081,6 +2087,7 @@ export function useAdminPanel() {
   })
 
   return {
+    proxy,
     authPhase,
     isLoggedIn,
     password,

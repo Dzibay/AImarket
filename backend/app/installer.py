@@ -9,7 +9,7 @@ import secrets
 
 from app.billing import BillingError, describe_key
 from app.db import pool
-from app.settings_store import public_base_url
+from app.settings_store import client_api_root, proxy_enabled, public_base_url
 from app.web_auth import key_hash
 
 TOKEN_TTL_SEC = 15 * 60
@@ -116,11 +116,23 @@ def _sh_quote(value: str) -> str:
     return "'" + value.replace("'", "'\\''") + "'"
 
 
+def _proxy_root(action: str) -> str:
+    """Свой прокси передаём установщику только для обычной настройки: у резервной свой адрес."""
+    if action != "setup" or not proxy_enabled():
+        return ""
+    return client_api_root()
+
+
 def _windows(base: str, app: str, action: str, key: str) -> str:
+    root = _proxy_root(action)
     if app == "claude-desktop":
         script, args = "setup-aimarket-claude-desktop.ps1", f"-Action {action}"
+        if root:
+            args += f" -Endpoint {_ps_quote(root)}"
     else:
         script, args = "setup-aimarket.ps1", f"-App {app} -Action {action}"
+        if root:
+            args += f" -Endpoint {_ps_quote(root + '/v1')} -AnthropicEndpoint {_ps_quote(root)}"
     folder = _ps_quote("aimarket\\setup\\" + app)
     title = _ps_quote(f"aimarket: {APPS[app]} setup")
     zip_url = _ps_quote(f"{base}/downloads/setup/aimarket-{app}-windows.zip")
@@ -162,6 +174,11 @@ def _unix(base: str, app: str, system: str, action: str, key: str) -> str:
             script, args = "setup-aimarket-claude-desktop.sh", f"--action {action}"
         else:
             script, args = "setup-aimarket.sh", f"--app {app} --action {action}"
+    root = _proxy_root(action)
+    if root and script == "setup-aimarket-claude-desktop.sh":
+        args += f" --endpoint {_sh_quote(root)}"
+    elif root:
+        args += f" --endpoint {_sh_quote(root + '/v1')} --anthropic-endpoint {_sh_quote(root)}"
     title = _sh_quote(f"aimarket: {APPS[app]} setup")
     return f"""#!/usr/bin/env bash
 set -euo pipefail

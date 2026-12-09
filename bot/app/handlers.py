@@ -1434,6 +1434,15 @@ async def support_open(query: CallbackQuery, state: FSMContext) -> None:
     await _show_callback(query, "cabinet", text, markup)
 
 
+async def _client_base_url(telegram_id: int) -> str:
+    """Адрес API для клиента: наш прокси, если включён в админке, иначе router.cheap."""
+    try:
+        profile = await get_user(telegram_id)
+    except BackendError:
+        return ""
+    return str(profile.get("api_base_url") or "").strip()
+
+
 @router.callback_query(F.data == "guide")
 async def guide(query: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
@@ -1448,7 +1457,7 @@ async def guide_pick(query: CallbackQuery, state: FSMContext) -> None:
     if len(parts) == 3 and parts[1] == "a" and known_app(parts[2]):
         app_id = parts[2]
         if app_id == "other":
-            text, rows = other_screen()
+            text, rows = other_screen(await _client_base_url(query.from_user.id))
         elif app_id == "cursor":
             token = ""
             try:
@@ -1456,7 +1465,7 @@ async def guide_pick(query: CallbackQuery, state: FSMContext) -> None:
                 token = str(key.get("secret") or "")
             except BackendError:
                 token = ""
-            text, rows = cursor_manual_screen(token)
+            text, rows = cursor_manual_screen(token, await _client_base_url(query.from_user.id))
         else:
             screen = os_screen(app_id)
             if screen is None:

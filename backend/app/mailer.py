@@ -20,7 +20,7 @@ from typing import Any
 
 from app.config import settings
 from app.db import pool
-from app.settings_store import get_setting, public_base_url, support_username
+from app.settings_store import client_api_base, get_setting, public_base_url, support_username
 from app.web_auth import key_hash
 
 log = logging.getLogger("app.mailer")
@@ -414,7 +414,7 @@ def _build_payment_message_for_user(
     secret = str(row["secret"] or "")
     token = issue_email_login_token(user_id)
     link = login_link(token)
-    base_url = settings.router_base_url.rstrip("/") + "/v1"
+    base_url = client_api_base()
     subject = "Ваш ключ доступа Aimarket" if first_key else "Баланс Aimarket пополнен"
     text, body_html = _payment_message(
         amount_usd=amount_usd,

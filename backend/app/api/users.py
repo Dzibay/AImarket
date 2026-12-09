@@ -3,7 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from app.billing import BillingError, describe_key, issue_key, reissue_key, restore_key, sync_user, upstream_base
+from app.billing import BillingError, describe_key, issue_key, reissue_key, restore_key, sync_user
 from app.datetime_util import iso_utc
 from app.history import HISTORY_PAGE as _HISTORY_PAGE, history_payload
 from app.installer import InstallError, create_install_command
@@ -14,7 +14,14 @@ from app.referrals import ReferralError, attribute_user, record_click
 from app.db import pool
 from app.money import bonus_tiers, min_topup_rub, min_topup_usd, rub_to_usd, topup_bonus, units_to_usd, usd_price_rub
 from app.security import require_bot
-from app.settings_store import consent_url, get_setting, offer_url, privacy_url, support_username
+from app.settings_store import (
+    client_api_base,
+    consent_url,
+    get_setting,
+    offer_url,
+    privacy_url,
+    support_username,
+)
 from app.telegram_link import bot_start_url, bot_username
 from app.yookassa import YooKassaError, create_payment, enabled as yookassa_enabled
 
@@ -101,7 +108,7 @@ def _public(conn, row: dict) -> dict:
         "consent_url": consent_url(),
         "support_email": (get_setting("offer_email") or get_setting("seller_email")).strip(),
         "support_username": support_username(),
-        "api_base_url": upstream_base(),
+        "api_base_url": client_api_base(),
         "usd_price_rub": float(price),
         "min_topup_usd": float(min_topup_usd()),
         "min_topup_rub": float(min_topup_rub()),

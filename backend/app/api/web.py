@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from app.billing import BillingError, describe_key, reissue_key, restore_key, sync_user, upstream_base
+from app.billing import BillingError, describe_key, reissue_key, restore_key, sync_user
 from app.datetime_util import iso_utc
 from app.db import pool
 from app.history import HISTORY_PAGE, history_payload
@@ -36,7 +36,7 @@ from app.money import (
     usd_price_rub,
 )
 from app.payments import ensure_web_key, recover_paid_topup, settle_payment
-from app.settings_store import get_setting, public_base_url, support_username
+from app.settings_store import client_api_base, get_setting, public_base_url, support_username
 from app.referrals import attribute_user, record_click, user_program_stats
 from app.support import (
     claim_guest_messages,
@@ -148,7 +148,7 @@ def _config_payload() -> dict:
         "bonuses": bonus_tiers(),
         "email_enabled": mail_enabled(),
         "sales_open": price > 0 and yookassa_enabled() and bool(public_base_url()),
-        "api_base_url": upstream_base(),
+        "api_base_url": client_api_base(),
         "support_email": (get_setting("offer_email") or get_setting("seller_email")).strip(),
         "support_username": support_username(),
         "bot_url": bot_start_url("web"),

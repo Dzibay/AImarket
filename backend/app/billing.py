@@ -1043,13 +1043,9 @@ def _key_stats(
 
 
 def _base_url() -> str:
-    return upstream_base()
+    from app.settings_store import client_api_base
 
-
-def upstream_base() -> str:
-    from app.config import settings
-
-    return settings.router_base_url.rstrip("/") + "/v1"
+    return client_api_base()
 
 
 def _import_usage(

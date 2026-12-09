@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 
 from app.api.admin import router as admin_router
+from app.api.admin_proxy import router as admin_proxy_router
 from app.api.products import router as products_router
 from app.api.site import router as site_router
 from app.api.support_bot import router as support_bot_router
@@ -135,4 +136,5 @@ app.include_router(products_router, prefix="/api")
 app.include_router(users_router, prefix="/api")
 app.include_router(support_bot_router, prefix="/api")
 app.include_router(admin_router, prefix="/api/admin")
+app.include_router(admin_proxy_router, prefix="/api/admin")
 app.include_router(yookassa_router, prefix="/api/yookassa")

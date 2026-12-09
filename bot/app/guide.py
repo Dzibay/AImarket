@@ -3,11 +3,17 @@
 from html import escape
 
 BASE_URL = "https://router.cheap/v1"
-CHAT_URL = "https://router.cheap/v1/chat/completions"
-CLAUDE_URL = "https://router.cheap"
 RESERVE_OPENAI = "https://direct.router-cheap.com/v1"
 RESERVE_CLAUDE = "https://direct.router-cheap.com"
 DEFAULT_MODEL = "gpt-6-astra"
+
+
+def _urls(base_url: str = "") -> tuple[str, str, str]:
+    """Base URL клиента (наш прокси или router.cheap), полный адрес чата и адрес для Claude."""
+    base = (base_url or BASE_URL).strip().rstrip("/")
+    if not base.endswith("/v1"):
+        base = BASE_URL
+    return base, base + "/chat/completions", base[: -len("/v1")]
 
 # id в кнопке, название, имя файла, есть ли Linux
 APPS: list[tuple[str, str, str, bool]] = [
@@ -98,8 +104,9 @@ def install_target(app_id: str, os_id: str) -> tuple[str, str] | None:
     return file_id, system[2]
 
 
-def cursor_manual_screen(token: str = "") -> tuple[str, list[list[tuple]]]:
+def cursor_manual_screen(token: str = "", base_url: str = "") -> tuple[str, list[list[tuple]]]:
     """Cursor настраивается вручную в Settings → Models → OpenAI API."""
+    base, _, _ = _urls(base_url)
     parts = [
         "<b>Cursor — настройка вручную</b>",
         "",
@@ -108,7 +115,7 @@ def cursor_manual_screen(token: str = "") -> tuple[str, list[list[tuple]]]:
         "1. Откройте <b>Cursor → Settings → Models</b> (Ctrl + ,).",
         "2. Блок <b>OpenAI API Key</b>: вставьте ваш токен.",
         "3. Переключатель <b>Use OpenAI API Key</b> — <b>включён</b> (должно быть «Secret saved»).",
-        f"4. <b>Override OpenAI Base URL</b> — <b>включён</b>, адрес:\n<code>{escape(BASE_URL)}</code>",
+        f"4. <b>Override OpenAI Base URL</b> — <b>включён</b>, адрес:\n<code>{escape(base)}</code>",
         "",
         "<b>Модели</b>",
         f"• GPT/Grok (например <code>{DEFAULT_MODEL}</code>): <b>не добавляйте</b> их как custom, если уже есть в списке Cursor — просто включите встроенную модель.",
@@ -131,7 +138,7 @@ def cursor_manual_screen(token: str = "") -> tuple[str, list[list[tuple]]]:
     rows: list[list[tuple]] = []
     if token:
         rows.append([
-            ("copy", "Скопировать адрес", BASE_URL, True),
+            ("copy", "Скопировать адрес", base, True),
             ("copy", "Скопировать мой токен", token, True),
         ])
         rows.append([("copy", "Скопировать модель", DEFAULT_MODEL, True)])
@@ -237,22 +244,23 @@ def reserve_screen(app_id: str, os_id: str, command: str) -> tuple[str, list[lis
     return text, rows
 
 
-def other_screen() -> tuple[str, list[list[tuple]]]:
+def other_screen(base_url: str = "") -> tuple[str, list[list[tuple]]]:
+    base, chat_url, claude_url = _urls(base_url)
     text = (
         "<b>Другое приложение</b>\n\n"
         "В настройках программы найдите «OpenAI-compatible», «Custom provider» или «Custom endpoint» "
         "и заполните три поля:\n\n"
-        f"Адрес (Base URL)\n<code>{BASE_URL}</code>\n\n"
+        f"Адрес (Base URL)\n<code>{escape(base)}</code>\n\n"
         "Ключ (API key)\nваш токен — кнопка «Мой токен»\n\n"
         f"Модель\n<code>{DEFAULT_MODEL}</code>\n\n"
         "<blockquote expandable><b>Если не подходит</b>\n"
-        f"Поле просит полный адрес: <code>{CHAT_URL}</code>\n"
-        f"Модели Claude (Anthropic API): <code>{CLAUDE_URL}</code>\n"
+        f"Поле просит полный адрес: <code>{escape(chat_url)}</code>\n"
+        f"Модели Claude (Anthropic API): <code>{escape(claude_url)}</code>\n"
         f"Запасной адрес, если ответы обрываются: <code>{RESERVE_OPENAI}</code>, "
         f"для Claude — <code>{RESERVE_CLAUDE}</code></blockquote>"
     )
     rows = [
-        [("copy", "Скопировать адрес", BASE_URL, True), ("copy", "Скопировать модель", DEFAULT_MODEL, True)],
+        [("copy", "Скопировать адрес", base, True), ("copy", "Скопировать модель", DEFAULT_MODEL, True)],
         [("cb", "Мой токен", "token")],
         [("cb", "← Назад", "guide")],
     ]

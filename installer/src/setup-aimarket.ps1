@@ -2576,10 +2576,28 @@ function Update-HermesWindowsTransportFix {
         if ($withoutManagedBlock -ceq $text) { return }
         $candidate = $withoutManagedBlock
     } else {
-        if ($withoutManagedBlock -cne $text) {
+        # Apply to router.cheap and to the endpoint issued by the service (own proxy domain).
+        $hostChecks = New-Object System.Collections.Generic.List[string]
+        $hostChecks.Add('base_url_host_matches(str(base_url or ""), "router.cheap")')
+        $endpointHost = ""
+        try { $endpointHost = ([Uri]$script:Endpoint).Host.ToLowerInvariant() } catch { }
+        if ($endpointHost -and $endpointHost -ne "router.cheap" -and $endpointHost -match '^[a-z0-9.-]+$') {
+            $hostChecks.Add('base_url_host_matches(str(base_url or ""), "' + $endpointHost + '")')
+        }
+        $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+        $block = @(
+            $begin
+            "        # Hermes can abort native Windows SSE requests when it injects a custom"
+            "        # httpx transport. Let the OpenAI SDK use its default for aimarket."
+            ('        if os.name == "nt" and (' + ($hostChecks -join " or ") + '):')
+            "            return None"
+            $end
+        ) -join $newline
+        if ($text.Contains($block)) {
             Ok (T "hermesTransportCurrent")
             return
         }
+        $text = $withoutManagedBlock
 
         $functionMatch = [regex]::Match(
             $text,
@@ -2597,15 +2615,6 @@ function Update-HermesWindowsTransportFix {
             throw "This Hermes version has an unsupported HTTP transport layout. Update Hermes and run setup again."
         }
 
-        $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
-        $block = @(
-            $begin
-            "        # Hermes can abort native Windows SSE requests when it injects a custom"
-            "        # httpx transport. Let the OpenAI SDK use its default for aimarket."
-            '        if os.name == "nt" and base_url_host_matches(str(base_url or ""), "router.cheap"):'
-            "            return None"
-            $end
-        ) -join $newline
         $insertAt = $functionMatch.Index + $tryMatch.Index
         $candidate = $text.Insert($insertAt, $block + $newline)
     }

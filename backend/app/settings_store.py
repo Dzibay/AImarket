@@ -84,6 +84,31 @@ def public_base_url() -> str:
     return normalize_base_url(settings.public_base_url)
 
 
+def proxy_domain() -> str:
+    return get_setting("proxy_domain").strip().lower()
+
+
+def proxy_enabled() -> bool:
+    return get_setting("proxy_enabled") == "1" and bool(proxy_domain())
+
+
+def upstream_root() -> str:
+    """Адрес router.cheap для служебных запросов бэкенда: всегда напрямую."""
+    return settings.router_base_url.rstrip("/")
+
+
+def client_api_root() -> str:
+    """Адрес API для клиентов: свой прокси, если он включён, иначе router.cheap напрямую."""
+    if proxy_enabled():
+        return f"https://{proxy_domain()}"
+    return upstream_root()
+
+
+def client_api_base() -> str:
+    """Base URL для OpenAI-совместимых клиентов (с /v1)."""
+    return client_api_root() + "/v1"
+
+
 def offer_url() -> str:
     base = public_base_url()
     return f"{base}/offer" if base else ""

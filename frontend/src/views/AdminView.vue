@@ -1974,6 +1974,218 @@
             </table>
           </div>
         </section>
+
+        <section v-show="activeTab === 'proxy'" class="panel tab-proxy">
+          <div class="panel-head ledger-head">
+            <div>
+              <h2>Прокси</h2>
+              <p class="muted ledger-sub">
+                Свой сервер с доменом сервиса: клиенты ходят на него, а он прозрачно пересылает запросы в router.cheap.
+              </p>
+            </div>
+            <div class="balances-actions">
+              <span v-if="proxy.state" class="badge" :class="proxy.state.enabled ? 'ok' : 'neutral'">
+                {{ proxy.state.enabled ? 'включён' : 'выключен' }}
+              </span>
+              <button type="button" class="quiet sm" :disabled="proxy.loading" @click="proxy.load()">
+                {{ proxy.loading ? 'Загружаем…' : 'Обновить' }}
+              </button>
+            </div>
+          </div>
+
+          <p v-if="proxy.error" class="notice bad">{{ proxy.error }}</p>
+          <p v-if="proxy.notice" class="notice ok">{{ proxy.notice }}</p>
+          <p v-if="!proxy.state && proxy.loading" class="muted">Загружаем…</p>
+
+          <div v-if="proxy.state" class="settings-grid">
+            <div class="settings-block wide">
+              <h3>Адрес для клиентов</h3>
+              <div class="proxy-urls">
+                <div class="proxy-url" :class="{ on: proxy.state.enabled }">
+                  <span class="ledger-check-label">Сейчас клиенты получают</span>
+                  <code>{{ proxy.state.client_base_url }}</code>
+                </div>
+                <div class="proxy-url">
+                  <span class="ledger-check-label">Прокси</span>
+                  <code>{{ proxy.state.proxy_url || 'домен не указан' }}</code>
+                </div>
+                <div class="proxy-url">
+                  <span class="ledger-check-label">router.cheap напрямую</span>
+                  <code>{{ proxy.state.upstream_url }}</code>
+                </div>
+              </div>
+              <p class="muted proxy-hint">
+                Включение меняет адрес на сайте, в боте, письмах и в установщиках. Ключи у всех те же, старый адрес
+                router.cheap продолжает работать — уже настроенным клиентам ничего менять не нужно.
+                Включить можно только после успешной проверки.
+              </p>
+              <div class="row">
+                <button
+                  v-if="!proxy.state.enabled"
+                  type="button"
+                  :disabled="!!proxy.busy || !proxy.state.domain || proxy.dirty"
+                  @click="proxy.setEnabled(true)"
+                >
+                  {{ proxy.busy === 'enable' ? 'Проверяем…' : 'Включить прокси для клиентов' }}
+                </button>
+                <button
+                  v-else
+                  type="button"
+                  class="danger"
+                  :disabled="!!proxy.busy"
+                  @click="proxy.setEnabled(false)"
+                >
+                  {{ proxy.busy === 'enable' ? 'Выключаем…' : 'Выключить (вернуть router.cheap)' }}
+                </button>
+              </div>
+            </div>
+
+            <div class="settings-block">
+              <h3>1. Домен и сервер</h3>
+              <label for="proxy-domain">Домен прокси</label>
+              <input id="proxy-domain" v-model="proxy.form.domain" placeholder="api.market-aii.ru" autocomplete="off">
+              <label for="proxy-host">IP или адрес сервера (SSH)</label>
+              <input id="proxy-host" v-model="proxy.form.ssh_host" placeholder="203.0.113.10" autocomplete="off">
+              <div class="proxy-ssh-row">
+                <div>
+                  <label for="proxy-port">Порт SSH</label>
+                  <input id="proxy-port" v-model.number="proxy.form.ssh_port" type="number" min="1" max="65535">
+                </div>
+                <div>
+                  <label for="proxy-user">Пользователь</label>
+                  <input id="proxy-user" v-model="proxy.form.ssh_user" placeholder="root" autocomplete="off">
+                </div>
+              </div>
+              <p class="muted proxy-hint">
+                В DNS домена создайте <b>A-запись</b>: <code>{{ proxy.form.domain || 'api.example.ru' }}</code> →
+                IP сервера. Порты 80 и 443 на сервере должны быть свободны — Caddy сам получит сертификат HTTPS.
+                Смена домена выключает прокси до новой проверки.
+              </p>
+              <div class="row">
+                <button type="button" :disabled="!!proxy.busy || !proxy.dirty" @click="proxy.save()">
+                  {{ proxy.busy === 'save' ? 'Сохраняем…' : 'Сохранить' }}
+                </button>
+                <span v-if="proxy.dirty" class="muted">Есть несохранённые изменения</span>
+              </div>
+            </div>
+
+            <div class="settings-block">
+              <h3>2. SSH-ключ</h3>
+              <template v-if="proxy.state.ssh_public_key">
+                <label for="proxy-pubkey">Публичный ключ админки</label>
+                <textarea id="proxy-pubkey" class="proxy-code" readonly :value="proxy.state.ssh_public_key" rows="3" />
+                <div class="row">
+                  <button type="button" class="quiet sm" @click="proxy.copy('pub', proxy.state.ssh_public_key)">
+                    {{ proxy.copied === 'pub' ? 'Скопировано' : 'Скопировать ключ' }}
+                  </button>
+                  <button type="button" class="quiet sm" @click="proxy.copy('cmd', proxy.authorizedKeysCommand)">
+                    {{ proxy.copied === 'cmd' ? 'Скопировано' : 'Скопировать команду для сервера' }}
+                  </button>
+                  <button type="button" class="quiet sm" :disabled="!!proxy.busy" @click="proxy.generateKey()">
+                    Новый ключ
+                  </button>
+                </div>
+                <p class="muted proxy-hint">
+                  Ключ можно прописать на сервере самому (команда выше), либо один раз указать пароль при
+                  развёртывании — админка добавит ключ сама, пароль не сохраняется.
+                </p>
+                <p v-if="proxy.state.ssh_host_key" class="muted proxy-hint">
+                  Отпечаток сервера (запомнен при первом подключении): <code>{{ proxy.state.ssh_host_key }}</code>
+                </p>
+              </template>
+              <template v-else>
+                <p class="muted">Админка подключается к серверу по своему SSH-ключу. Создайте его.</p>
+                <div class="row">
+                  <button type="button" :disabled="!!proxy.busy" @click="proxy.generateKey()">
+                    {{ proxy.busy === 'key' ? 'Создаём…' : 'Создать SSH-ключ' }}
+                  </button>
+                </div>
+              </template>
+            </div>
+
+            <div class="settings-block wide">
+              <h3>3. Развёртывание</h3>
+              <p class="muted proxy-hint">
+                Ставит Caddy на сервер (Debian/Ubuntu), кладёт конфиг и запускает. Повторный запуск безопасен —
+                так же обновляется конфиг. Версия конфига: <code>{{ proxy.state.version }}</code>.
+              </p>
+              <div class="proxy-deploy-row">
+                <div>
+                  <label for="proxy-password">Пароль сервера (необязательно)</label>
+                  <input
+                    id="proxy-password"
+                    v-model="proxy.password"
+                    type="password"
+                    placeholder="Только если ключ ещё не прописан"
+                    autocomplete="new-password"
+                  >
+                </div>
+                <button
+                  type="button"
+                  :disabled="!!proxy.busy || proxy.deployRunning || proxy.dirty || !proxy.state.domain || !proxy.state.ssh_host || !proxy.state.ssh_public_key"
+                  @click="proxy.startDeploy()"
+                >
+                  {{ proxy.deployRunning ? 'Разворачиваем…' : 'Развернуть на сервере' }}
+                </button>
+              </div>
+              <div v-if="proxy.deploy.status !== 'idle'" class="proxy-deploy-status">
+                <span
+                  class="badge"
+                  :class="{ ok: proxy.deploy.status === 'ok', bad: proxy.deploy.status === 'error', warn: proxy.deployRunning }"
+                >
+                  {{ proxy.deployLabel }}
+                </span>
+                <span class="muted">
+                  {{ proxy.formatTime(proxy.deploy.started_at) }}
+                  <template v-if="proxy.deploy.finished_at"> — {{ proxy.formatTime(proxy.deploy.finished_at) }}</template>
+                </span>
+              </div>
+              <p v-if="proxy.deploy.error" class="notice bad">{{ proxy.deploy.error }}</p>
+              <pre v-if="proxy.deploy.log && proxy.deploy.log.length" class="proxy-log">{{ proxy.deploy.log.join('\n') }}</pre>
+            </div>
+
+            <div class="settings-block wide">
+              <div class="proxy-check-head">
+                <h3>4. Проверка</h3>
+                <button
+                  type="button"
+                  class="quiet sm"
+                  :disabled="!!proxy.busy || !proxy.state.domain"
+                  @click="proxy.runCheck()"
+                >
+                  {{ proxy.busy === 'check' ? 'Проверяем…' : 'Проверить' }}
+                </button>
+              </div>
+              <template v-if="proxy.check && proxy.checkFresh">
+                <p class="muted proxy-hint">
+                  {{ proxy.check.ok ? 'Всё в порядке' : 'Есть проблемы' }} · {{ proxy.formatTime(proxy.check.checked_at) }}
+                </p>
+                <div class="ledger-checks proxy-checks">
+                  <div
+                    v-for="item in proxy.check.items"
+                    :key="item.id"
+                    class="ledger-check"
+                    :class="item.tone"
+                  >
+                    <span class="ledger-check-label">{{ item.label }}</span>
+                    <small class="proxy-check-text">{{ item.text }}</small>
+                  </div>
+                </div>
+              </template>
+              <p v-else class="muted proxy-hint">Проверка ещё не запускалась для этого домена.</p>
+            </div>
+
+            <details class="settings-block wide proxy-config">
+              <summary>Конфиг Caddy (для ручной установки)</summary>
+              <pre class="proxy-log">{{ proxy.state.caddyfile }}</pre>
+              <div class="row">
+                <button type="button" class="quiet sm" @click="proxy.copy('caddy', proxy.state.caddyfile)">
+                  {{ proxy.copied === 'caddy' ? 'Скопировано' : 'Скопировать конфиг' }}
+                </button>
+              </div>
+            </details>
+          </div>
+        </section>
       </div>
 
       <div
@@ -2509,6 +2721,7 @@ const {
   shortDate,
   conversion,
   statusBadgeClass,
+  proxy,
 } = useAdminPanel()
 
 function onSupportPick(event) {
@@ -4625,5 +4838,85 @@ onBeforeUnmount(() => {
   .admin-page .ledger-search { width: 100%; min-width: 0; }
   .admin-page .ledger-create,
   .admin-page .ledger-list { padding: 14px; }
+}
+
+.admin-page .notice.ok {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--ok-soft);
+  color: var(--ok);
+  border: 1px solid #c7e3d4;
+  font-size: 14px;
+}
+.admin-page .tab-proxy h3 { margin: 0 0 10px; }
+.admin-page .proxy-urls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.admin-page .proxy-url {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+.admin-page .proxy-url code { overflow-wrap: anywhere; }
+.admin-page .proxy-url.on { background: var(--ok-soft); border-color: #c7e3d4; }
+.admin-page .proxy-hint { margin: 12px 0 0; font-size: 13px; line-height: 1.5; }
+.admin-page .proxy-hint code {
+  background: #fff;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.admin-page .proxy-ssh-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 10px; }
+.admin-page .proxy-code { min-height: 0; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.admin-page .proxy-deploy-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.admin-page .proxy-deploy-row > div { flex: 1 1 280px; max-width: 420px; }
+.admin-page .proxy-deploy-status {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 14px 0 10px;
+  font-size: 13px;
+}
+.admin-page .proxy-log {
+  margin: 10px 0 0;
+  max-height: 340px;
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: #1c1915;
+  color: #ece7df;
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.admin-page .proxy-check-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.admin-page .proxy-check-head h3 { margin: 0; }
+.admin-page .proxy-checks { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 10px; }
+.admin-page .ledger-check.warn { background: var(--warn-soft); border-color: #ecdca8; }
+.admin-page .proxy-check-text { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.admin-page .ledger-check.ok .proxy-check-text { color: var(--ok); }
+.admin-page .ledger-check.bad .proxy-check-text { color: var(--danger); }
+.admin-page .ledger-check.warn .proxy-check-text { color: var(--warn); }
+.admin-page .proxy-config summary { cursor: pointer; font-weight: 600; }
+.admin-page .proxy-config[open] summary { margin-bottom: 6px; }
+@media (max-width: 900px) {
+  .admin-page .proxy-urls,
+  .admin-page .proxy-checks { grid-template-columns: minmax(0, 1fr); }
+  .admin-page .settings-grid .settings-block { grid-column: 1 / -1; }
 }
 </style>
